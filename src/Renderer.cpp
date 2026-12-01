@@ -429,6 +429,10 @@ void RatRenderer::drawFrame()
 
 	ctx.device.resetFences(*inFlightFences[frameIndex]);
 
+	static auto startTime = std::chrono::high_resolution_clock::now();
+	float       time      = std::chrono::duration<float>(std::chrono::high_resolution_clock::now() - startTime).count();
+	scene.updateMesh(time);
+
 	recordCommandBuffer(imageIndex, commandBuffers[frameIndex]);
 
 	updateUniformBuffer(frameIndex);
@@ -510,21 +514,43 @@ void RatRenderer::updateUniformBuffer(uint32_t currentImage)
 	ubo.lightCount = static_cast<uint32_t>(std::min<size_t>(scene.lights.size(), MAX_LIGHTS));
 	std::copy_n(scene.lights.begin(), ubo.lightCount, ubo.lights);
 
-	ubo.shadowLightIndex = 1;
-	const Light& sl = scene.lights[1];
+	//ubo.shadowLightIndex = 1;
+	//const Light& sl = scene.lights[1];
 
-	glm::vec3 dir = glm::normalize(sl.direction);
-	
-	glm::vec3 up = std::abs(dir.z) > 0.99f ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1);
-	glm::mat4 lightView = glm::lookAt(sl.position, sl.position + dir, up);
+	//glm::vec3 dir = glm::normalize(sl.direction);
+	//
+	//glm::vec3 up = std::abs(dir.z) > 0.99f ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1);
+	//glm::mat4 lightView = glm::lookAt(sl.position, sl.position + dir, up);
 
-	float fov = 2.0f * std::acos(sl.outerCone) + glm::radians(5.0f);
-	glm::mat4 lightProj = glm::perspective(fov, 1.0f, 0.1f, 20.0f);
-	ubo.lightViewProj = lightProj * lightView;
-
-
+	//float fov = 2.0f * std::acos(sl.outerCone) + glm::radians(5.0f);
+	//glm::mat4 lightProj = glm::perspective(fov, 1.0f, 0.1f, 20.0f);
+	//ubo.lightViewProj = lightProj * lightView;
+ 
 	//ubo.lights.copy_n(lights.data);
 
+	// directional light
+
+	scene.caclutateSceneBounds();
+
+	 ubo.shadowLightIndex = 2;
+	 const Light& sl = scene.lights[ubo.shadowLightIndex];
+
+	 glm::vec3 diagonal = scene.bounds.max - scene.bounds.min;
+	 float diagonalLength = glm::length(diagonal);
+	 float halfDiagonalLength = diagonalLength * 0.5f;
+
+	 glm::vec3 directionalCenter = (scene.bounds.min + scene.bounds.max) * 0.5f;
+
+	 glm::vec3 dir = glm::normalize(sl.direction);
+	 glm::vec3 up = std::abs(dir.z) > 0.99f ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1);
+	 float centerLength = glm::length(directionalCenter);
+	 glm::mat4 lightView = glm::lookAt(directionalCenter - (dir * halfDiagonalLength), directionalCenter, up);
+
+	 AABB lightBounds = transformAABB(scene.bounds, lightView);
+
+	 glm::mat4 lightProj = glm::ortho(lightBounds.min.x, lightBounds.max.x, lightBounds.min.y, lightBounds.max.y, -lightBounds.max.z, -lightBounds.min.z);
+
+	 ubo.lightViewProj = lightProj * lightView;
 	memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }
 

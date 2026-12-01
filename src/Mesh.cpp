@@ -5,6 +5,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <unordered_map>
+#include <vector>
 
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
@@ -105,6 +106,43 @@ Mesh loadModel(const std::string &modelPath)
 	    .index_count = static_cast<uint32_t>(indices.size())};
 
 	return obj;
+}
+
+
+AABB createBoundingBox(Mesh &mesh) {
+
+	AABB box;
+
+	for (auto& vertex : mesh.vertices) {
+		box.updateMinMax(vertex.pos);
+	}
+
+	return box;
+}
+
+
+//glm::vec3 setWorldBounds(Mesh &mesh) {
+//	for (int i = 0; i < 8; i++) {
+//		mesh.worldBounds[i] = glm::vec3(mesh.transform * mesh.localBounds[i]);
+//	}
+//}
+
+AABB transformAABB(const AABB& box, const glm::mat4& m) {
+	AABB result;
+	glm::vec3 minVec = box.min;
+	glm::vec3 maxVec = box.max;
+
+	for (int i = 0; i < 8; i++) {
+
+		float x = i & 1 ? minVec.x : maxVec.x;
+		float y = i & 2 ? minVec.y : maxVec.y;
+		float z = i & 4 ? minVec.z : maxVec.z;
+
+		glm::vec4 corner = glm::vec4(x, y, z, 1.0);
+		glm::vec3 newCorner = glm::vec3(m * corner);
+		result.updateMinMax(newCorner);
+	}
+	return result;
 }
 
 Mesh makePlaneGeometry()
