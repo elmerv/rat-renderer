@@ -51,6 +51,16 @@ struct hash<Vertex>
 };
 }        // namespace std
 
+struct AABB {						// axis-aligned bounding box
+	glm::vec3 min = glm::vec3(std::numeric_limits<float>::max());
+	glm::vec3 max = glm::vec3(std::numeric_limits<float>::lowest());
+
+	void updateMinMax(const glm::vec3& p) {
+		min = glm::min(min, p);
+		max = glm::max(max, p);
+	}
+};
+
 struct Mesh
 {
 	std::vector<Vertex>   vertices;
@@ -69,11 +79,24 @@ struct Mesh
 	vk::raii::DescriptorSets descriptorSets = nullptr;
 
 	glm::mat4 transform = glm::mat4(1.0f);
+	glm::vec3 rotation = glm::vec3(0.0f);
+	glm::vec3 scale = glm::vec3(0.0f);
+	glm::vec3 position = glm::vec3(0.0f);
+
+	glm::vec3 minBounds = glm::vec3(0.0f);
+	glm::vec3 maxBounds = glm::vec3(0.0f);
+	std::array<glm::vec3, 8> worldBounds;
+	std::array<glm::vec4, 8> localBounds;
+
+	AABB bounds;
 };
 
 // CPU-side geometry
 Mesh loadModel(const std::string &modelPath);
 Mesh makePlaneGeometry();
+AABB createBoundingBox(Mesh &mesh);
+//glm::vec3 setWorldBounds(Mesh& mesh);
+AABB transformAABB(const AABB& box, const glm::mat4& m);
 
 // GPU upload of vertices/indices into device-local buffers
 void createVertexBuffer(VulkanContext &ctx, Mesh &mesh);

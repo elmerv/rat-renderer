@@ -15,13 +15,21 @@ class Scene
 	std::vector<Light> lights;
 
 	void load(VulkanContext &ctx);
+	void caclutateSceneBounds();
 
+	void updateMesh(float time);
 	// Binds each mesh's descriptor set, push constants and buffers and draws it.
 	// The caller binds the pipeline, so the same call works for any pass that
 	// uses the mesh pipeline layout.
 	void draw(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layout, uint32_t frameIndex);
 
+	glm::vec3 minVertices;
+	glm::vec3 maxVertices;
+
+	AABB bounds;
+
   private:
 	Mesh createMesh(VulkanContext &ctx, const std::string &meshPath, const std::string &texturePath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale);
+
 	Mesh createPlane(VulkanContext &ctx, const std::string &texturePath, glm::vec3 position, glm::vec3 scale, glm::vec3 normal, glm::vec3 forward);
 };

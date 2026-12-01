@@ -1,6 +1,7 @@
 #include "Scene.h"
 #include "Lights.h"
 #include "GpuTypes.h"
+#include <limits>
 
 glm::mat4 createTransform(glm::vec3 position, glm::vec3 rotation, glm::vec3 scalar)
 {
@@ -73,7 +74,15 @@ void Scene::load(VulkanContext &ctx)
 Mesh Scene::createMesh(VulkanContext &ctx, const std::string &meshPath, const std::string &texturePath, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale)
 {
 	Mesh mesh      = loadModel(meshPath);
+
+	mesh.position = position;
+	mesh.rotation = rotation;
+	mesh.scale = scale;
 	mesh.transform = createTransform(position, rotation, scale);
+
+	AABB localBounds = createBoundingBox(mesh);
+	mesh.bounds = localBounds;
+
 	createVertexBuffer(ctx, mesh);
 	createIndexBuffer(ctx, mesh);
 	mesh.texture = loadTexture(ctx, texturePath);
@@ -84,11 +93,35 @@ Mesh Scene::createPlane(VulkanContext &ctx, const std::string &texturePath, glm:
 {
 	Mesh mesh      = makePlaneGeometry();
 	mesh.transform = createTransform(position, glm::vec3(0.0f), scale);
+	mesh.position = position;
+	mesh.rotation = glm::vec3(0.0f);
+	mesh.scale = scale;
+
+	AABB localBounds = createBoundingBox(mesh);
+	mesh.bounds = localBounds;
 
 	createVertexBuffer(ctx, mesh);
 	createIndexBuffer(ctx, mesh);
 	mesh.texture = loadTexture(ctx, texturePath.empty() ? "textures/white.jpg" : texturePath);
 	return mesh;
+}
+
+void Scene::caclutateSceneBounds() {
+	bounds = AABB{};
+
+	for (auto& mesh : meshes) {
+		AABB meshWorldBounds = transformAABB(mesh.bounds, mesh.transform);
+		bounds.updateMinMax(meshWorldBounds.min);
+		bounds.updateMinMax(meshWorldBounds.max);
+	}
+}
+
+void Scene::updateMesh(float time) {
+
+	for (auto& mesh : meshes) {
+		mesh.rotation = glm::vec3(0, 0, time * 20);
+		mesh.transform = createTransform(mesh.position, mesh.rotation, mesh.scale);
+	}
 }
 
 void Scene::draw(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layout, uint32_t frameIndex)
