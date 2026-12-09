@@ -30,6 +30,19 @@ void Scene::load(VulkanContext &ctx)
 	glm::vec3   viking_rotation = { 0.0, 0.0, 135.0 };
 	meshes.push_back(createMesh(ctx, viking_room_model_path, viking_room_texture_path, viking_position, viking_rotation, viking_scale));
 
+	// 5 more rats around the first one
+	const std::array<glm::vec3, 5> extraRatPositions = {
+	    glm::vec3(1.5f, 1.5f, 0.0f),
+	    glm::vec3(-1.5f, 1.5f, 0.0f),
+	    glm::vec3(-1.5f, -1.5f, 0.0f),
+	    glm::vec3(1.5f, -1.5f, 0.0f),
+	    glm::vec3(-2.5f, 0.0f, 0.0f)};
+	for (const glm::vec3 &pos : extraRatPositions)
+	{
+		meshes.push_back(createMesh(ctx, viking_room_model_path, viking_room_texture_path, pos, viking_rotation, viking_scale));
+	}
+
+	// the plane must stay the LAST mesh (the DEBUG line in drawShadow skips meshes.back())
 	glm::vec3   plane_position     = {0.0, 0.0, 0.0};
 	glm::vec3   plane_scale        = {10.0, 10.0, 1.0};
 	glm::vec3   plane_forward      = {0.0, 0.0, 0.0};
@@ -133,6 +146,26 @@ void Scene::draw(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layo
 		MeshPushConstants pc{};
 		pc.modelMatrix  = mesh.transform;
 		pc.normalMatrix = glm::transpose(glm::inverse(glm::mat3(mesh.transform)));
+
+		commandBuffer.pushConstants(layout, vk::ShaderStageFlagBits::eVertex, 0, sizeof(pc), &pc);
+		commandBuffer.bindVertexBuffers(0, *mesh.vertexBuffer, {0});
+		commandBuffer.bindIndexBuffer(*mesh.indexBuffer, 0, vk::IndexType::eUint32);
+		commandBuffer.drawIndexed(mesh.index_count, 1, 0, 0, 0);
+	}
+}
+
+void Scene::drawShadow(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layout, uint32_t frameIndex, const glm::mat4 &lightViewProj)
+{
+	for (auto &mesh : meshes)
+	{
+		if (&mesh == &meshes.back()) continue;   // DEBUG: the plane (last mesh) doesn't cast shadows
+
+		commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, *mesh.descriptorSets[frameIndex], nullptr);
+
+		// Copied into the command buffer right now, so every view gets its own matrix.
+		ShadowPushConstants pc{
+		    .modelMatrix   = mesh.transform,
+		    .lightViewProj = lightViewProj};
 
 		commandBuffer.pushConstants(layout, vk::ShaderStageFlagBits::eVertex, 0, sizeof(pc), &pc);
 		commandBuffer.bindVertexBuffers(0, *mesh.vertexBuffer, {0});

@@ -5,7 +5,7 @@
 struct PushConstants
 {
     float4x4 model;
-    float4x4 normalMatrix;
+    float4x4 normalMatrix;   // in shadow passes this slot holds the light's viewProj instead (ShadowPushConstants in GpuTypes.h)
 };
 
 [[vk::push_constant]]
@@ -85,11 +85,14 @@ VSOutput vertMain(VSInput input) {
 }
 
 [[vk::binding(1,0)]] Sampler2D texture;
-[[vk::binding(2,0)]] Sampler2DShadow shadowMap;
+// One element per shadow slot; a light picks its element with light.shadowIndex.
+[[vk::binding(2,0)]] Sampler2DShadow   shadowMaps[MAX_2D_SHADOWS];         // directional + spot
+[[vk::binding(3,0)]] SamplerCubeShadow pointShadowMaps[MAX_POINT_SHADOWS]; // point
 
 
-float shadowFactor(float3 worldPos){
-    float4 position = mul(ubo.lightViewProj, float4(worldPos, 1.0));
+// Directional/spot: project the pixel with the light's matrix, then compare depths.
+float shadow2D(int slot, float3 worldPos){
+    float4 position = mul(ubo.shadowMatrices[slot], float4(worldPos, 1.0));
     if(position.w <= 0) {
         return 1.0;
     }
@@ -98,10 +101,41 @@ float shadowFactor(float3 worldPos){
         return 1.0;
     }
 
-    float2 normalized_ndc = (ndc.xy * 0.5) + 0.5; 
-    
-    return shadowMap.SampleCmp( normalized_ndc, ndc.z);
-    
+    float2 normalized_ndc = (ndc.xy * 0.5) + 0.5;
+
+    return shadowMaps[slot].SampleCmp(normalized_ndc, ndc.z);
+}
+
+// Point: no matrix needed to look up. The direction light -> pixel picks the cube face
+// (largest component), and the hardware reads that face for us.
+float shadowPoint(Light l, float3 worldPos){
+    float3 v = worldPos - l.position;
+
+    // The face camera's depth for this pixel is its distance along the face's axis,
+    // which is the largest component of v.
+    float d = max(abs(v.x), max(abs(v.y), abs(v.z)));
+
+    float n = ubo.pointShadowNear;
+    float f = ubo.pointShadowFar;
+    if (d >= f) {
+        return 1.0;   // beyond the far plane: nothing was rendered there
+    }
+
+    // Same formula the perspective matrix applies (glm, depth 0..1):
+    // turns view depth d into the 0..1 value stored in the depth image.
+    float depth = f / (f - n) - (f * n) / ((f - n) * d);
+
+    return pointShadowMaps[l.shadowIndex].SampleCmp(v, depth);
+}
+
+float shadowFactor(Light l, float3 worldPos){
+    if (l.shadowIndex < 0) {
+        return 1.0;   // this light has no shadow slot
+    }
+    if (l.type == LightType.Point) {
+        return shadowPoint(l, worldPos);
+    }
+    return shadow2D(l.shadowIndex, worldPos);
 }
 
 [shader("fragment")]
@@ -120,12 +154,9 @@ float4 fragMain(VSOutput vertIn) : SV_TARGET {
     float3 color = ambientStrength * texColor;
 
     for(int i = 0; i < ubo.lightCount; i++){
-        float shadow = 1.0f;
-        if( i == ubo.shadowLightIndex){
-            shadow = shadowFactor(vertIn.worldPos);
-        }
-        color += shadeLight(ubo.lights[i], vertIn.worldPos, N, viewDir, texColor) * shadow;
-        
+        Light l = ubo.lights[i];
+        float shadow = shadowFactor(l, vertIn.worldPos);
+        color += shadeLight(l, vertIn.worldPos, N, viewDir, texColor) * shadow;
     }
 
     
@@ -133,9 +164,11 @@ float4 fragMain(VSOutput vertIn) : SV_TARGET {
 }
 
 
+// Used for every shadow view (directional, spot and each point face).
+// The view's camera matrix arrives through push constants, so it can change per view.
 [shader("vertex")] VSOutput shadowVertMain(VSInput input){
     VSOutput output;
     float4 worldPos = mul(push.model, float4(input.inPosition, 1.0));
-    output.pos = mul(ubo.lightViewProj, worldPos);
+    output.pos = mul(push.normalMatrix, worldPos);   // = lightViewProj in shadow passes
     return output;
 }

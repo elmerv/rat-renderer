@@ -16,6 +16,10 @@ struct Light {
 	glm::vec3 direction;
 	float outerCone;
 	LightType type;
-	uint32_t pad[3];
+	// Which shadow slot this light uses this frame, -1 = no shadow.
+	// Directional/spot: index into the 2D shadow maps. Point: index into the cube shadow maps.
+	// Filled in by the renderer every frame (RatRenderer::buildShadowViews).
+	int32_t  shadowIndex = -1;
+	uint32_t pad[2];
 };
 

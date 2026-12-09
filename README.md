@@ -4,6 +4,7 @@
 A real-time renderer built from scratch in **Vulkan 1.3** with C++20 and **Slang** shaders. It started from the Vulkan Tutorial and grew into a small engine with a GPU compute particle system, a mesh abstraction, and a debugging workflow built around RenderDoc.
 
 <!-- Add a hero screenshot or GIF here -->
+![Point light shadows with cube shadow maps](github_images/ratShadowsPointLight.gif)
 ![Viking room with GPU particles](github_images/render_10_02_2026.png)
 ![Energy-normalized Blinn-Phong lighting with point-light attenuation (Shadows incoming...)](github_images/lightFunction.gif)
 ![ImDearGUI light controls with spot, directional, and point light](github_images/lightControls.gif)
@@ -150,7 +151,7 @@ I used RenderDoc to find GPU bugs that produced no crash or validation error, on
 ## Roadmap
 - [x] Blinn-Phong lighting with directional, point, and spot lights
 - [x] Dear ImGui light editor
-- [ ] Shadow mapping (multi-pass rendering)
+- [x] Shadow mapping (multi-pass rendering): directional, spot, and point (cube map) shadows for multiple lights
 - [ ] PBR (Cook-Torrance BRDF)
 - [ ] Dear ImGui controls for particle parameters
 - [ ] Atmosphere rendering based on Hillaire's sky model

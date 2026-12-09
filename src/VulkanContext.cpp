@@ -156,7 +156,9 @@ bool VulkanContext::isDeviceSuitable(vk::raii::PhysicalDevice &device)
 	bool supportsRequiredFeatures = features.template get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy &&
 	                                features.template get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering &&
 	                                features.template get<vk::PhysicalDeviceVulkan13Features>().synchronization2 &&
-	                                features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState;
+	                                features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState &&
+	                                // the shader indexes shadowMaps[] / pointShadowMaps[] with light.shadowIndex (not a constant)
+	                                features.template get<vk::PhysicalDeviceFeatures2>().features.shaderSampledImageArrayDynamicIndexing;
 
 	// check Vulkan 1.3 support:
 	auto props            = device.getProperties();
@@ -235,7 +237,7 @@ void VulkanContext::createLogicalDevice()
 	}
 
 	vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT> featureChain = {
-	    {.features = {.samplerAnisotropy = true}},                   // vk::PhysicalDeviceFeatures2
+	    {.features = {.samplerAnisotropy = true, .shaderSampledImageArrayDynamicIndexing = true}},   // vk::PhysicalDeviceFeatures2
 	    {.synchronization2 = true, .dynamicRendering = true},        // vk::PhysicalDeviceVulkan13Features
 	    {.extendedDynamicState = true}                               // vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT
 	};

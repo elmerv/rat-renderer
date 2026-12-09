@@ -23,6 +23,9 @@ class Scene
 	// uses the mesh pipeline layout.
 	void draw(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layout, uint32_t frameIndex);
 
+	// Same as draw, but pushes { model, lightViewProj } for the shadow vertex shader.
+	void drawShadow(vk::raii::CommandBuffer &commandBuffer, vk::PipelineLayout layout, uint32_t frameIndex, const glm::mat4 &lightViewProj);
+
 	glm::vec3 minVertices;
 	glm::vec3 maxVertices;
 

@@ -25,14 +25,15 @@ void copyBuffer(VulkanContext &ctx, vk::raii::Buffer &srcBuffer, vk::raii::Buffe
 }
 
 std::pair<vk::raii::Image, vk::raii::DeviceMemory> createImage(VulkanContext &ctx, uint32_t width, uint32_t height, uint32_t mipLevels, vk::SampleCountFlagBits numSamples, vk::Format format,
-                                                               vk::ImageTiling tiling, vk::ImageUsageFlags usage, vk::MemoryPropertyFlags properties)
+                                                               vk::ImageTiling tiling, vk::ImageUsageFlags usage, vk::MemoryPropertyFlags properties, uint32_t arrayLayers, vk::ImageCreateFlags flags)
 {
 	vk::ImageCreateInfo imageInfo{
+		.flags = flags,
 	    .imageType   = vk::ImageType::e2D,
 	    .format      = format,
 	    .extent      = {width, height, 1},
 	    .mipLevels   = mipLevels,
-	    .arrayLayers = 1,
+	    .arrayLayers = arrayLayers,
 	    .samples     = numSamples,
 	    .tiling      = tiling,
 	    .usage       = usage,
@@ -49,13 +50,13 @@ std::pair<vk::raii::Image, vk::raii::DeviceMemory> createImage(VulkanContext &ct
 	return {std::move(image), std::move(imageMemory)};
 }
 
-vk::raii::ImageView createImageView(VulkanContext &ctx, vk::Image const &image, vk::Format format, vk::ImageAspectFlags aspectFlags, uint32_t mipLevels)
+vk::raii::ImageView createImageView(VulkanContext &ctx, vk::Image const &image, vk::Format format, vk::ImageAspectFlags aspectFlags, uint32_t mipLevels, vk::ImageViewType viewType, uint32_t baseArrayLayer, uint32_t layerCount)
 {
 	vk::ImageViewCreateInfo viewInfo{
 	    .image            = image,
-	    .viewType         = vk::ImageViewType::e2D,
+	    .viewType         = viewType,
 	    .format           = format,
-	    .subresourceRange = {.aspectMask = aspectFlags, .baseMipLevel = 0, .levelCount = mipLevels, .baseArrayLayer = 0, .layerCount = 1}};
+	    .subresourceRange = {.aspectMask = aspectFlags, .baseMipLevel = 0, .levelCount = mipLevels, .baseArrayLayer = baseArrayLayer, .layerCount = layerCount}};
 
 	return vk::raii::ImageView(ctx.device, viewInfo);
 }
@@ -68,7 +69,8 @@ void transitionImageLayout(vk::raii::CommandBuffer &commandBuffer,
                            vk::AccessFlags2         dstAccessMask,
                            vk::PipelineStageFlags2  srcStageMask,
                            vk::PipelineStageFlags2  dstStageMask,
-                           vk::ImageAspectFlags     aspectFlags)
+                           vk::ImageAspectFlags     aspectFlags,
+						   uint32_t					layerCount)
 {
 	vk::ImageMemoryBarrier2 barrier = {
 	    .srcStageMask        = srcStageMask,
@@ -85,7 +87,7 @@ void transitionImageLayout(vk::raii::CommandBuffer &commandBuffer,
 	           .baseMipLevel   = 0,
 	           .levelCount     = 1,
 	           .baseArrayLayer = 0,
-	           .layerCount     = 1}};
+	           .layerCount     = layerCount}};
 
 	vk::DependencyInfo dependencyInfo{
 	    .imageMemoryBarrierCount = 1,

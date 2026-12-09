@@ -5,9 +5,39 @@
 #include "Swapchain.h"
 #include "VulkanContext.h"
 
+struct UniformBufferObject;
+
+// One render from a light's point of view: a camera matrix and the image it draws into.
+// Directional and spot lights make 1 view each, point lights make 6 (one per cube face).
+struct ShadowView
+{
+	glm::mat4     viewProj;
+	vk::ImageView target;   // plain handle, not raii: the ShadowMap / PointShadowMap owns the view
+	uint32_t      size;     // width = height of the target, for the viewport and render area
+};
+
+// The shadow of one directional or spot light: one 2D depth image.
+struct ShadowMap
+{
+	vk::raii::Image        image  = nullptr;
+	vk::raii::DeviceMemory memory = nullptr;
+	vk::raii::ImageView    view   = nullptr;   // written in the shadow pass and sampled in the main pass
+};
+
+// The shadow of one point light: one cube depth image (6 layers = 6 faces).
+struct PointShadowMap
+{
+	vk::raii::Image                  image    = nullptr;
+	vk::raii::DeviceMemory           memory   = nullptr;
+	vk::raii::ImageView              cubeView = nullptr;   // all 6 layers as a cube: sampled by direction in the main pass
+	std::vector<vk::raii::ImageView> faceViews;            // 1 layer each: the depth attachment for each face's render
+};
+
 // Owns the window and frame loop: per-frame uniforms, descriptors, render targets,
 // synchronization and command recording. Members are destroyed in reverse order,
 // so ctx (declared first) outlives everything that uses the device.
+
+
 class RatRenderer
 {
   public:
@@ -35,11 +65,19 @@ class RatRenderer
 	vk::raii::DeviceMemory depthImageMemory = nullptr;
 	vk::raii::ImageView    depthImageView   = nullptr;
 
-	static constexpr uint32_t SHADOW_MAP_SIZE = 2048;
-	vk::Format shadowFormat = vk::Format::eD32Sfloat;
-	vk::raii::Image shadowImage = nullptr;
-	vk::raii::DeviceMemory shadowImageMemory = nullptr;
-	vk::raii::ImageView  shadowImageView = nullptr;
+	// shadows: every slot is created at startup (MAX_2D_SHADOWS / MAX_POINT_SHADOWS in VulkanCommon.h)
+	static constexpr uint32_t SHADOW_MAP_SIZE   = 2048;
+	static constexpr uint32_t POINT_SHADOW_SIZE = 1024;
+	static constexpr float    POINT_SHADOW_NEAR = 0.1f;
+	static constexpr float    POINT_SHADOW_FAR  = 25.0f;   // point light shadows reach this far
+	vk::Format                  shadowFormat = vk::Format::eD32Sfloat;
+	std::vector<ShadowMap>      shadowMaps;        // directional + spot slots
+	std::vector<PointShadowMap> pointShadowMaps;   // point slots
+
+	// Rebuilt every frame by buildShadowViews, before recording.
+	std::vector<ShadowView> shadowViews;
+	uint32_t                used2DShadows    = 0;   // slots 0..used-1 are rendered this frame
+	uint32_t                usedPointShadows = 0;
 
 	// per-frame uniforms
 	std::vector<vk::raii::Buffer>       uniformBuffers;
@@ -82,7 +120,6 @@ class RatRenderer
 	void        createCommandBuffers();
 	void        createSyncObjects();
 	void		createShadowPipeline();
-	void		recordShadowPass(vk::raii::CommandBuffer& commandBuffer);
 
 	// per frame
 	void mainLoop();
@@ -91,6 +128,11 @@ class RatRenderer
 	void recordCommandBuffer(uint32_t imageIndex, vk::raii::CommandBuffer &commandBuffer);
 	void recordMainPass(uint32_t imageIndex, vk::raii::CommandBuffer &commandBuffer);
 	void recreateSwapChain();
+
+	// Gives each light a shadow slot (sets ubo.lights[i].shadowIndex) and fills shadowViews.
+	void buildShadowViews(UniformBufferObject &ubo);
+	// Renders every entry of shadowViews into its target.
+	void recordShadowViews(vk::raii::CommandBuffer &commandBuffer);
 
 	void cleanup();
 };
